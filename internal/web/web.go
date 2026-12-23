@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -257,14 +258,22 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func source(s config.Stack) string {
 	if s.Source.Git != nil {
-		u := s.Source.Git.URL
-		if p, err := url.Parse(u); err == nil {
-			p.User = nil
-			u = p.String()
-		}
+		u := displayURL(s.Source.Git.URL)
 		return u + "//" + s.Source.Git.Path + "@" + s.Source.Git.Ref
 	}
 	return s.Source.Local
+}
+
+func displayURL(raw string) string {
+	raw, _, _ = strings.Cut(raw, "?")
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return raw
+	}
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	return scheme + "://" + rest
 }
 
 func basicAuth(a config.BasicAuth, next http.Handler) http.Handler {

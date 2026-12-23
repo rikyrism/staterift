@@ -153,3 +153,17 @@ func TestBasicAuth(t *testing.T) {
 		t.Fatalf("with auth: %v", resp.StatusCode)
 	}
 }
+
+func TestDisplayURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://x:tok@github.com/a/b.git":     "https://github.com/a/b.git",
+		"https://x:pa%zz@github.com/a/b.git":   "https://github.com/a/b.git",
+		"https://x:p/w@github.com/a/b.git":     "https://github.com/a/b.git",
+		"https://github.com/a/b.git?token=abc": "https://github.com/a/b.git",
+		"git@github.com:a/b.git":               "git@github.com:a/b.git",
+	} {
+		if got := displayURL(in); got != want {
+			t.Errorf("displayURL(%q) = %q", in, got)
+		}
+	}
+}

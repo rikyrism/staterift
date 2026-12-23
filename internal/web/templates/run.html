@@ -19,9 +19,9 @@
     <span class="badge {{.Kind}}">{{.Kind}}</span>
   </div>
   {{with .Attribution}}
-  <p class="who">Changed by <strong>{{.Actor}}</strong> via <span class="badge origin">{{.Origin}}</span> · <code>{{.Event}}</code> · {{fmtTime .Time}}{{if .SourceIP}} · from {{.SourceIP}}{{end}}</p>
+  <p class="who">Most likely by <strong>{{.Actor}}</strong> via <span class="badge origin">{{.Origin}}</span> · <code>{{.Event}}</code> · {{fmtTime .Time}}{{if .SourceIP}} · from {{.SourceIP}}{{end}}</p>
   {{else}}
-  {{if eq .Kind "modified"}}<p class="who muted">No matching audit event found.</p>{{end}}
+  <p class="who muted">No matching audit event found.</p>
   {{end}}
   {{if eq .Kind "deleted"}}<p class="muted">Resource is in the state but no longer exists.</p>{{end}}
   {{if .Changes}}
