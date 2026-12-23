@@ -21,7 +21,7 @@ type Finding struct {
 	Type    string            `json:"type"`
 	Kind    string            `json:"kind"`
 	Changes []Change          `json:"changes,omitempty"`
-	IDs     map[string]string `json:"ids,omitempty"`
+	IDs     map[string]string `json:"-"`
 }
 
 type Change struct {
@@ -46,7 +46,7 @@ type plan struct {
 
 var idKeys = []string{"id", "arn", "name", "bucket"}
 
-var skipKeys = map[string]bool{"tags_all": true}
+const mergedTags = "tags_all"
 
 func Parse(planJSON []byte) ([]Finding, error) {
 	var p plan
@@ -55,24 +55,31 @@ func Parse(planJSON []byte) ([]Finding, error) {
 	}
 	var out []Finding
 	for _, r := range p.ResourceDrift {
-		f := Finding{Address: r.Address, Type: r.Type, Kind: Modified, IDs: ids(r.Change.Before)}
+		f := Finding{Address: r.Address, Type: r.Type, Kind: Modified, IDs: ids(r.Change.Before, r.Change.BeforeSensitive)}
 		if slices.Contains(r.Change.Actions, "delete") {
 			f.Kind = Deleted
 		} else {
 			f.Changes = diff(r.Change.Before, r.Change.After, r.Change.BeforeSensitive, r.Change.AfterSensitive)
+			if len(f.Changes) == 0 {
+				continue
+			}
 		}
 		out = append(out, f)
 	}
 	return out, nil
 }
 
-func ids(v any) map[string]string {
+func ids(v, sens any) map[string]string {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return nil
 	}
+	sm, _ := sens.(map[string]any)
 	out := map[string]string{}
 	for _, k := range idKeys {
+		if sens == true || sm[k] == true {
+			continue
+		}
 		if s, ok := m[k].(string); ok && s != "" {
 			out[k] = s
 		}
@@ -102,6 +109,12 @@ func diff(before, after, beforeSens, afterSens any) []Change {
 		}
 	}
 	slices.SortFunc(out, func(x, y Change) int { return strings.Compare(x.Path, y.Path) })
+	own := slices.DeleteFunc(slices.Clone(out), func(c Change) bool {
+		return c.Path == mergedTags || strings.HasPrefix(c.Path, mergedTags+".")
+	})
+	if len(own) > 0 {
+		return own
+	}
 	return out
 }
 
@@ -123,9 +136,6 @@ func flatten(prefix string, v, sens any, masked bool, out map[string]leaf) {
 	case map[string]any:
 		sm, _ := sens.(map[string]any)
 		for k, child := range t {
-			if prefix == "" && skipKeys[k] {
-				continue
-			}
 			flatten(join(prefix, k), child, sm[k], masked, out)
 		}
 	case []any:

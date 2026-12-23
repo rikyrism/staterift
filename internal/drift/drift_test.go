@@ -91,3 +91,23 @@ func hasChange(f Finding, want Change) bool {
 	}
 	return false
 }
+
+func TestParseSensitiveIDsAndEmptyDiff(t *testing.T) {
+	fs, err := Parse([]byte(`{"resource_drift":[
+	 {"address":"x.secret","type":"x","change":{"actions":["update"],"before":{"id":"SECRET","name":"n","a":1},"after":{"id":"SECRET","name":"n","a":2},"before_sensitive":{"id":true},"after_sensitive":{"id":true}}},
+	 {"address":"x.empty","type":"x","change":{"actions":["update"],"before":{"tags":null},"after":{"tags":{}}}},
+	 {"address":"x.tags","type":"x","change":{"actions":["update"],"before":{"tags_all":{}},"after":{"tags_all":{"k":"v"}}}}
+	]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 2 || fs[0].Address != "x.secret" || fs[1].Address != "x.tags" {
+		t.Fatalf("findings = %+v", fs)
+	}
+	if fs[0].IDs["id"] != "" || fs[0].IDs["name"] != "n" {
+		t.Errorf("ids = %v", fs[0].IDs)
+	}
+	if !hasChange(fs[1], Change{Path: "tags_all.k", Before: Absent, After: "v"}) {
+		t.Errorf("tags_all change hidden: %+v", fs[1].Changes)
+	}
+}
