@@ -9,6 +9,7 @@ spec:
     metadata:
       labels: {app: moto}
     spec:
+      enableServiceLinks: false
       containers:
         - name: moto
           image: motoserver/moto:5.2.7
