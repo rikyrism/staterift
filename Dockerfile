@@ -1,13 +1,15 @@
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/staterift ./cmd/staterift \
- && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/fakes ./demo/fakes
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/staterift ./cmd/staterift \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/fakes ./demo/fakes
 
-FROM alpine:3.25 AS tools
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS tools
 ARG TARGETARCH
 ARG TOFU_VERSION=1.13.13
 ARG TERRAGRUNT_VERSION=1.2.4

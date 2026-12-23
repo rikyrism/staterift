@@ -71,4 +71,8 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm package charts/staterift --version "$version" --app-version "$version"
-          helm push "staterift-${version}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+          for i in 1 2 3; do
+            helm push "staterift-${version}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts" && exit 0
+            sleep 10
+          done
+          exit 1
