@@ -76,6 +76,16 @@ stacks:
 		"bad name": `
 stacks:
   - {name: "Prod Net", source: {local: /x}}`,
+		"unset variable": `
+stacks:
+  - {name: a, source: {local: "${STATERIFT_TEST_UNSET}"}}`,
+		"password without user": `
+server: {basicAuth: {password: x}}`,
+		"empty password": `
+server: {basicAuth: {user: admin, password: ""}}`,
+		"bad git url": `
+stacks:
+  - {name: a, source: {git: {url: "https://x:p/w@github.com/a/b.git"}}}`,
 		"unknown field": `
 stacks:
   - {name: a, source: {local: /x}, foo: 1}`,
@@ -93,5 +103,18 @@ func TestLoadMissingFile(t *testing.T) {
 	_, err := Load("/nonexistent/staterift.yaml")
 	if err == nil || !strings.Contains(err.Error(), "nonexistent") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestExpandKeepsSpecialCharacters(t *testing.T) {
+	for _, pw := range []string{"hunter #2", "@x: 'y", "pa$$w0rd$x", "123456", "true"} {
+		t.Setenv("PW", pw)
+		cfg, err := Load(write(t, "server:\n  basicAuth:\n    user: a$$b\n    password: ${PW}\n"))
+		if err != nil {
+			t.Fatalf("%q: %v", pw, err)
+		}
+		if a := cfg.Server.BasicAuth; a.Password != pw || a.User != "a$$b" {
+			t.Errorf("auth = %+v, want password %q", a, pw)
+		}
 	}
 }
