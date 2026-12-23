@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moto
+spec:
+  selector:
+    matchLabels: {app: moto}
+  template:
+    metadata:
+      labels: {app: moto}
+    spec:
+      containers:
+        - name: moto
+          image: motoserver/moto:5.2.7
+          ports: [{containerPort: 5000}]
+          readinessProbe:
+            httpGet: {path: /moto-api/, port: 5000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: moto
+spec:
+  selector: {app: moto}
+  ports: [{port: 5000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fakes
+spec:
+  selector:
+    matchLabels: {app: fakes}
+  template:
+    metadata:
+      labels: {app: fakes}
+    spec:
+      containers:
+        - name: fakes
+          image: staterift-fakes:dev
+          imagePullPolicy: Never
+          ports: [{containerPort: 4566}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 4566}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fakes
+spec:
+  selector: {app: fakes}
+  ports: [{port: 4566}]

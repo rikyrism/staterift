@@ -1,0 +1,35 @@
+image:
+  repository: staterift
+  tag: dev
+  pullPolicy: Never
+config:
+  stacks:
+    - name: demo
+      tool: tofu
+      source:
+        git:
+          url: https://github.com/rikyrism/staterift.git
+          ref: main
+          path: demo/stack
+      env:
+        AWS_ENDPOINT_URL: http://moto:5000
+  attribution:
+    aws:
+      enabled: true
+      region: us-east-1
+      endpoint: http://fakes:4566
+  notify:
+    webhook:
+      url: http://fakes:4566/webhook
+  server:
+    baseURL: http://localhost:8080
+env:
+  - {name: AWS_ACCESS_KEY_ID, value: test}
+  - {name: AWS_SECRET_ACCESS_KEY, value: test}
+  - {name: AWS_REGION, value: us-east-1}
+pluginCache:
+  volume:
+    emptyDir: null
+    hostPath: {path: /plugin-cache, type: Directory}
+networkPolicy:
+  enabled: true

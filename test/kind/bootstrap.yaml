@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bootstrap
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+      initContainers:
+        - name: state-bucket
+          image: curlimages/curl:8.17.0
+          args: ["-fsS", "-X", "PUT", "http://moto:5000/tfstate"]
+      containers:
+        - name: apply
+          image: staterift:dev
+          imagePullPolicy: Never
+          command: ["sh", "-ec"]
+          args:
+            - |
+              git clone -q --depth 1 --branch "$REF" "$REPO" /tmp/src
+              cd /tmp/src/demo/stack
+              tofu init -input=false -no-color >/dev/null
+              tofu apply -auto-approve -input=false -no-color | tail -1
+          env:
+            - {name: REPO, value: "https://github.com/rikyrism/staterift.git"}
+            - {name: REF, value: "main"}
+            - {name: AWS_ACCESS_KEY_ID, value: test}
+            - {name: AWS_SECRET_ACCESS_KEY, value: test}
+            - {name: AWS_REGION, value: us-east-1}
+            - {name: AWS_ENDPOINT_URL, value: "http://moto:5000"}
+            - {name: TF_PLUGIN_CACHE_DIR, value: /plugin-cache}
+          volumeMounts:
+            - {name: cache, mountPath: /plugin-cache}
+      volumes:
+        - name: cache
+          hostPath: {path: /plugin-cache, type: Directory}
