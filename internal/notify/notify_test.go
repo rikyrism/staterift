@@ -64,3 +64,12 @@ func TestWebhookAndSlackPost(t *testing.T) {
 		t.Fatal("expected error on 500")
 	}
 }
+
+func TestErrorHidesURL(t *testing.T) {
+	for _, u := range []string{"http://127.0.0.1:1/services/SECRET", "http://bad host/SECRET"} {
+		err := (&Slack{URL: u}).Notify(context.Background(), sample(1))
+		if err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("err = %v", err)
+		}
+	}
+}
