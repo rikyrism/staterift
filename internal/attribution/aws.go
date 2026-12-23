@@ -32,6 +32,7 @@ type LookupAPI interface {
 
 type AWS struct {
 	Client  LookupAPI
+	Global  LookupAPI
 	Limiter *rate.Limiter
 }
 
@@ -41,6 +42,8 @@ type trailRecord struct {
 	UserAgent       string `json:"userAgent"`
 	SourceIPAddress string `json:"sourceIPAddress"`
 	ReadOnly        any    `json:"readOnly"`
+	ErrorCode       string `json:"errorCode"`
+	FromConsole     string `json:"sessionCredentialFromConsole"`
 	UserIdentity    struct {
 		ARN string `json:"arn"`
 	} `json:"userIdentity"`
@@ -50,15 +53,28 @@ func (a *AWS) Attribute(ctx context.Context, f drift.Finding, since time.Time) (
 	if !strings.HasPrefix(f.Type, "aws_") {
 		return nil, nil
 	}
+	client := a.Client
+	if a.Global != nil && globalServices[service(f.Type)] {
+		client = a.Global
+	}
+	name := f.IDs["name"]
+	best, err := a.newest(ctx, client, f, since, "id", "bucket", "arn")
+	if best != nil || err != nil || name == "" {
+		return best, err
+	}
+	return a.newest(ctx, client, f, since, "name")
+}
+
+func (a *AWS) newest(ctx context.Context, client LookupAPI, f drift.Finding, since time.Time, keys ...string) (*Attribution, error) {
 	var best *Attribution
 	seen := map[string]bool{}
-	for _, key := range []string{"id", "bucket", "name", "arn"} {
+	for _, key := range keys {
 		v := f.IDs[key]
 		if v == "" || seen[v] {
 			continue
 		}
 		seen[v] = true
-		got, err := a.lookup(ctx, v, since)
+		got, err := a.lookup(ctx, client, f, v, since)
 		if err != nil {
 			return nil, err
 		}
@@ -69,7 +85,7 @@ func (a *AWS) Attribute(ctx context.Context, f drift.Finding, since time.Time) (
 	return best, nil
 }
 
-func (a *AWS) lookup(ctx context.Context, resource string, since time.Time) (*Attribution, error) {
+func (a *AWS) lookup(ctx context.Context, client LookupAPI, f drift.Finding, resource string, since time.Time) (*Attribution, error) {
 	in := &cloudtrail.LookupEventsInput{
 		LookupAttributes: []types.LookupAttribute{{AttributeKey: types.LookupAttributeKeyResourceName, AttributeValue: aws.String(resource)}},
 		StartTime:        aws.Time(since),
@@ -82,11 +98,14 @@ func (a *AWS) lookup(ctx context.Context, resource string, since time.Time) (*At
 				return nil, err
 			}
 		}
-		out, err := a.Client.LookupEvents(ctx, in)
+		out, err := client.LookupEvents(ctx, in)
 		if err != nil {
 			return nil, err
 		}
 		for _, e := range out.Events {
+			if !sourceMatches(f, resource, aws.ToString(e.EventSource)) {
+				continue
+			}
 			if got := fromEvent(e); got != nil {
 				return got, nil
 			}
@@ -104,12 +123,15 @@ func fromEvent(e types.Event) *Attribution {
 	if err := json.Unmarshal([]byte(aws.ToString(e.CloudTrailEvent)), &rec); err != nil {
 		return nil
 	}
-	if rec.ReadOnly == true || rec.ReadOnly == "true" {
+	if rec.ErrorCode != "" || rec.ReadOnly == true || rec.ReadOnly == "true" {
 		return nil
 	}
 	o := origin(rec.UserAgent)
 	if o == "iac" {
 		return nil
+	}
+	if rec.FromConsole == "true" {
+		o = "console"
 	}
 	actor := rec.UserIdentity.ARN
 	if actor == "" {
@@ -129,7 +151,7 @@ func origin(agent string) string {
 	switch {
 	case strings.Contains(a, "terraform-provider-") || strings.Contains(a, "terraform/") || strings.Contains(a, "opentofu/"):
 		return "iac"
-	case strings.Contains(a, "console.amazonaws.com") || a == "aws internal" || strings.HasPrefix(a, "signin.amazonaws.com"):
+	case strings.Contains(a, "console.amazonaws.com") || strings.Contains(a, "s3console") || a == "aws internal" || strings.HasPrefix(a, "signin.amazonaws.com"):
 		return "console"
 	case strings.HasPrefix(a, "aws-cli/"):
 		return "cli"

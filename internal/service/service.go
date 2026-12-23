@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,12 +35,12 @@ type Checker interface {
 }
 
 type Service struct {
-	cfg        *config.Config
-	store      *store.Store
-	checker    Checker
-	attributor attribution.Attributor
-	notifier   notify.Notifier
-	log        *slog.Logger
+	cfg         *config.Config
+	store       *store.Store
+	checker     Checker
+	attributors map[string]attribution.Attributor
+	notifier    notify.Notifier
+	log         *slog.Logger
 
 	base context.Context
 	sem  chan struct{}
@@ -47,9 +49,9 @@ type Service struct {
 	busy map[string]bool
 }
 
-func New(cfg *config.Config, st *store.Store, c Checker, a attribution.Attributor, n notify.Notifier, log *slog.Logger) *Service {
+func New(cfg *config.Config, st *store.Store, c Checker, a map[string]attribution.Attributor, n notify.Notifier, log *slog.Logger) *Service {
 	return &Service{
-		cfg: cfg, store: st, checker: c, attributor: a, notifier: n, log: log,
+		cfg: cfg, store: st, checker: c, attributors: a, notifier: n, log: log,
 		base: context.Background(),
 		sem:  make(chan struct{}, cfg.Server.MaxConcurrent),
 		busy: map[string]bool{},
@@ -71,6 +73,9 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.store.InterruptRunning(ctx); err != nil {
 		return err
 	}
+	if err := s.restoreMetrics(ctx); err != nil {
+		return err
+	}
 	c := cron.New()
 	for _, st := range s.cfg.Stacks {
 		if st.Schedule == "" {
@@ -90,6 +95,28 @@ func (s *Service) Start(ctx context.Context) error {
 		<-ctx.Done()
 		<-c.Stop().Done()
 	}()
+	return nil
+}
+
+func (s *Service) restoreMetrics(ctx context.Context) error {
+	for _, st := range s.cfg.Stacks {
+		metrics.Init(st.Name)
+		last, err := s.store.LastFinished(ctx, st.Name)
+		if err != nil {
+			return err
+		}
+		if last == nil || last.FinishedAt == nil {
+			continue
+		}
+		metrics.RestoreLast(st.Name, *last.FinishedAt, last.Status == runner.StatusError)
+		settled, err := s.store.LastSettled(ctx, st.Name, last.ID+1)
+		if err != nil {
+			return err
+		}
+		if settled != nil {
+			metrics.RestoreFindings(st.Name, settled.Findings)
+		}
+	}
 	return nil
 }
 
@@ -134,7 +161,7 @@ func (s *Service) execute(ctx context.Context, id int64, stack config.Stack) {
 	log.Info("check started")
 	start := time.Now()
 	res := s.checker.Check(ctx, stack)
-	findings := s.attribute(ctx, log, stack.Name, res.Findings)
+	findings := s.attribute(ctx, log, id, stack.Name, res.Findings)
 
 	persist := context.WithoutCancel(ctx)
 	if err := s.store.FinishRun(persist, id, res.Status, res.Error, findings); err != nil {
@@ -153,19 +180,45 @@ func (s *Service) execute(ctx context.Context, id int64, stack config.Stack) {
 	}
 }
 
-func (s *Service) attribute(ctx context.Context, log *slog.Logger, stack string, found []drift.Finding) []store.Finding {
+func (s *Service) attribute(ctx context.Context, log *slog.Logger, id int64, stack string, found []drift.Finding) []store.Finding {
 	out := make([]store.Finding, 0, len(found))
+	attributor := s.attributors[stack]
+	if attributor == nil || len(found) == 0 {
+		for _, f := range found {
+			out = append(out, store.Finding{Finding: f})
+		}
+		return out
+	}
 	since := s.since(ctx, stack)
+	known := s.known(ctx, log, id, stack)
 	for _, f := range found {
 		sf := store.Finding{Finding: f}
-		if s.attributor != nil && f.Kind == drift.Modified {
-			a, err := s.attributor.Attribute(ctx, f, since)
-			if err != nil {
-				log.Warn("attribution", "address", f.Address, "err", err)
-			}
-			sf.Attribution = a
+		a, err := attributor.Attribute(ctx, f, since)
+		if err != nil {
+			log.Warn("attribution", "address", f.Address, "err", err)
 		}
+		if a == nil {
+			a = known[fingerprint([]store.Finding{sf})]
+		}
+		sf.Attribution = a
 		out = append(out, sf)
+	}
+	return out
+}
+
+func (s *Service) known(ctx context.Context, log *slog.Logger, id int64, stack string) map[string]*attribution.Attribution {
+	prev, err := s.store.LastSettled(ctx, stack, id)
+	if err != nil || prev == nil {
+		return nil
+	}
+	fs, err := s.store.Findings(ctx, prev.ID)
+	if err != nil {
+		log.Warn("load previous findings", "err", err)
+		return nil
+	}
+	out := map[string]*attribution.Attribution{}
+	for _, f := range fs {
+		out[fingerprint([]store.Finding{f})] = f.Attribution
 	}
 	return out
 }
@@ -183,29 +236,20 @@ func (s *Service) maybeNotify(ctx context.Context, log *slog.Logger, id int64, s
 	if s.notifier == nil {
 		return
 	}
-	prev, err := s.store.LastSettled(ctx, stack, id)
+	before, err := s.store.Notified(ctx, stack)
 	if err != nil {
-		log.Warn("load previous run", "err", err)
+		log.Warn("load notification state", "err", err)
 		return
 	}
-	var before []string
-	if prev != nil && prev.Status == runner.StatusDrifted {
-		fs, err := s.store.Findings(ctx, prev.ID)
-		if err != nil {
-			log.Warn("load previous findings", "err", err)
-			return
-		}
-		before = addresses(fs)
-	}
-	now := addresses(findings)
-	if slices.Equal(before, now) {
+	now := fingerprint(findings)
+	if before == now {
 		return
 	}
 	kind := notify.Changed
 	switch {
-	case len(now) == 0:
+	case now == "":
 		kind = notify.Resolved
-	case len(before) == 0:
+	case before == "":
 		kind = notify.Detected
 	}
 	e := notify.Event{Kind: kind, Stack: stack, RunID: id, Findings: findings}
@@ -215,14 +259,22 @@ func (s *Service) maybeNotify(ctx context.Context, log *slog.Logger, id int64, s
 	if err := s.notifier.Notify(ctx, e); err != nil {
 		metrics.NotifyFailed()
 		log.Error("notify", "err", err)
+		return
+	}
+	if err := s.store.SetNotified(ctx, stack, now); err != nil {
+		log.Error("save notification state", "err", err)
 	}
 }
 
-func addresses(fs []store.Finding) []string {
-	out := make([]string, 0, len(fs))
-	for _, f := range fs {
-		out = append(out, f.Address+"|"+f.Kind)
+func fingerprint(fs []store.Finding) string {
+	if len(fs) == 0 {
+		return ""
 	}
-	slices.Sort(out)
-	return out
+	keys := make([]string, 0, len(fs))
+	for _, f := range fs {
+		changes, _ := json.Marshal(f.Changes)
+		keys = append(keys, f.Address+"|"+f.Kind+"|"+string(changes))
+	}
+	slices.Sort(keys)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(keys, "\n"))))
 }

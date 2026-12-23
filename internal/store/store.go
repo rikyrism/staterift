@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS findings (
 	attribution TEXT
 );
 CREATE INDEX IF NOT EXISTS findings_run ON findings (run_id);
+CREATE TABLE IF NOT EXISTS notified (
+	stack TEXT PRIMARY KEY,
+	fingerprint TEXT NOT NULL
+);
 `
 
 func Open(path string) (*Store, error) {
@@ -225,4 +229,19 @@ func (s *Store) LastSettled(ctx context.Context, stack string, before int64) (*R
 		return nil, nil
 	}
 	return r, err
+}
+
+func (s *Store) Notified(ctx context.Context, stack string) (string, error) {
+	var fp string
+	err := s.db.QueryRowContext(ctx, `SELECT fingerprint FROM notified WHERE stack = ?`, stack).Scan(&fp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return fp, err
+}
+
+func (s *Store) SetNotified(ctx context.Context, stack, fingerprint string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO notified (stack, fingerprint) VALUES (?, ?)
+		ON CONFLICT (stack) DO UPDATE SET fingerprint = excluded.fingerprint`, stack, fingerprint)
+	return err
 }

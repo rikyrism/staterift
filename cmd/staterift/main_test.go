@@ -73,3 +73,11 @@ resource "local_file" "a" {
 		t.Fatalf("markdown: %s", out.String())
 	}
 }
+
+func TestCheckUsageErrors(t *testing.T) {
+	for _, args := range [][]string{{"--bogus"}, {"--format", "xml"}, {"--config", "/nonexistent"}} {
+		if code := check(context.Background(), args, &bytes.Buffer{}); code != 1 {
+			t.Errorf("%v: code %d", args, code)
+		}
+	}
+}

@@ -36,7 +36,7 @@ func event(t *testing.T, name, arn, agent, ip string, at time.Time, readOnly boo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return types.Event{EventName: aws.String(name), EventTime: aws.Time(at), CloudTrailEvent: aws.String(string(raw))}
+	return types.Event{EventSource: aws.String("ec2.amazonaws.com"), EventName: aws.String(name), EventTime: aws.Time(at), CloudTrailEvent: aws.String(string(raw))}
 }
 
 func TestAttributeNewestHumanWrite(t *testing.T) {
@@ -95,5 +95,32 @@ func TestAttributeNoMatch(t *testing.T) {
 	got, err = a.Attribute(context.Background(), drift.Finding{Type: "google_compute_instance", IDs: map[string]string{"id": "x"}}, now)
 	if err != nil || got != nil {
 		t.Fatalf("non-aws got %+v err %v", got, err)
+	}
+}
+
+func TestAttributeSkipsFailedAndUnrelated(t *testing.T) {
+	now := time.Now()
+	denied := event(t, "DeleteSecurityGroup", "arn:aws:iam::1:user/eve", "aws-cli/2", "1.1.1.1", now, false)
+	denied.CloudTrailEvent = aws.String(`{"errorCode":"Client.UnauthorizedOperation","userAgent":"aws-cli/2","userIdentity":{"arn":"eve"}}`)
+	other := event(t, "UpdateService", "arn:aws:iam::1:user/carol", "aws-cli/2", "1.1.1.1", now, false)
+	other.EventSource = aws.String("ecs.amazonaws.com")
+	trail := &fakeTrail{byResource: map[string][]types.Event{"sg-1": {denied}, "web": {other}}}
+	f := drift.Finding{Type: "aws_security_group", IDs: map[string]string{"id": "sg-1", "name": "web"}}
+	got, err := (&AWS{Client: trail}).Attribute(context.Background(), f, now.Add(-time.Hour))
+	if err != nil || got != nil {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+
+	trail.byResource["sg-1"] = append(trail.byResource["sg-1"], event(t, "AuthorizeSecurityGroupIngress", "bob", "aws-cli/2", "", now.Add(-time.Minute), false))
+	if got, _ = (&AWS{Client: trail}).Attribute(context.Background(), f, now.Add(-time.Hour)); got == nil || got.Actor != "bob" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAttributeGlobalService(t *testing.T) {
+	regional, global := &fakeTrail{}, &fakeTrail{}
+	_, err := (&AWS{Client: regional, Global: global}).Attribute(context.Background(), drift.Finding{Type: "aws_iam_role", IDs: map[string]string{"id": "admin"}}, time.Now())
+	if err != nil || len(regional.calls) != 0 || len(global.calls) != 1 {
+		t.Fatalf("regional %v global %v err %v", regional.calls, global.calls, err)
 	}
 }

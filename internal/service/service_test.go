@@ -40,11 +40,16 @@ func (f *fakeChecker) Check(_ context.Context, _ config.Stack) runner.Result {
 type fakeNotifier struct {
 	mu     sync.Mutex
 	events []notify.Event
+	fail   int
 }
 
 func (f *fakeNotifier) Notify(_ context.Context, e notify.Event) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.fail > 0 {
+		f.fail--
+		return errors.New("down")
+	}
 	f.events = append(f.events, e)
 	return nil
 }
@@ -88,7 +93,7 @@ func newService(t *testing.T, c *fakeChecker, n *fakeNotifier) (*Service, *store
 		Server:      config.Server{MaxConcurrent: 1, BaseURL: "https://sr.example.com"},
 		Attribution: config.Attribution{AWS: config.AWS{Lookback: time.Hour}},
 	}
-	return New(cfg, st, c, fakeAttributor{}, n, slog.New(slog.NewTextHandler(io.Discard, nil))), st
+	return New(cfg, st, c, map[string]attribution.Attributor{"prod": fakeAttributor{}}, n, slog.New(slog.NewTextHandler(io.Discard, nil))), st
 }
 
 func TestNotifyOnlyOnChange(t *testing.T) {
@@ -158,5 +163,49 @@ func TestTriggerBusyAndUnknown(t *testing.T) {
 	svc.Wait()
 	if svc.Busy("prod") {
 		t.Error("expected idle")
+	}
+}
+
+func runTimes(t *testing.T, svc *Service, n int) {
+	t.Helper()
+	for range n {
+		if _, err := svc.Trigger(context.Background(), "prod", "manual"); err != nil {
+			t.Fatal(err)
+		}
+		svc.Wait()
+	}
+}
+
+func TestNotifyRetriesAndSeesNewChanges(t *testing.T) {
+	more := drifted("aws_s3_bucket.a")
+	more.Findings[0].Changes = []drift.Change{{Path: "acl", Before: "private", After: "public-read"}}
+	c := &fakeChecker{results: []runner.Result{drifted("aws_s3_bucket.a"), drifted("aws_s3_bucket.a"), more}}
+	n := &fakeNotifier{fail: 1}
+	svc, _ := newService(t, c, n)
+	runTimes(t, svc, 3)
+	if got := n.kinds(); len(got) != 2 || got[0] != notify.Detected || got[1] != notify.Changed {
+		t.Fatalf("events = %v", got)
+	}
+}
+
+type onceAttributor struct{ calls int }
+
+func (o *onceAttributor) Attribute(context.Context, drift.Finding, time.Time) (*attribution.Attribution, error) {
+	o.calls++
+	if o.calls == 1 {
+		return &attribution.Attribution{Actor: "alice"}, nil
+	}
+	return nil, nil
+}
+
+func TestDeletedIsAttributedAndRemembered(t *testing.T) {
+	gone := drifted("aws_s3_bucket.a")
+	gone.Findings[0].Kind = drift.Deleted
+	svc, st := newService(t, &fakeChecker{results: []runner.Result{gone}}, &fakeNotifier{})
+	svc.attributors["prod"] = &onceAttributor{}
+	runTimes(t, svc, 3)
+	fs, err := st.Findings(context.Background(), 3)
+	if err != nil || len(fs) != 1 || fs[0].Attribution == nil || fs[0].Attribution.Actor != "alice" {
+		t.Fatalf("findings = %+v err %v", fs, err)
 	}
 }

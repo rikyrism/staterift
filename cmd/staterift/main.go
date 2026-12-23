@@ -12,13 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/rikyrism/staterift/internal/app"
 	"github.com/rikyrism/staterift/internal/config"
-	"github.com/rikyrism/staterift/internal/drift"
 	"github.com/rikyrism/staterift/internal/runner"
 	"github.com/rikyrism/staterift/internal/service"
 	"github.com/rikyrism/staterift/internal/store"
@@ -96,7 +96,7 @@ func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	attr, err := app.Attributor(ctx, cfg)
+	attr, err := app.Attributors(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -140,12 +140,21 @@ type report struct {
 }
 
 func check(ctx context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("check", flag.ExitOnError)
+	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	path := fs.String("config", defaultConfig(), "config file")
 	only := fs.String("stack", "", "comma separated stack names (default all)")
 	format := fs.String("format", "text", "text, json or markdown")
 	noAttr := fs.Bool("no-attribution", false, "skip audit log lookups")
-	_ = fs.Parse(args)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 1
+	}
+	if !slices.Contains([]string{"text", "json", "markdown"}, *format) {
+		fmt.Fprintf(os.Stderr, "unknown format %q\n", *format)
+		return 1
+	}
 
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -164,13 +173,13 @@ func check(ctx context.Context, args []string, out io.Writer) int {
 			stacks = append(stacks, *s)
 		}
 	}
-	attributor, err := app.Attributor(ctx, cfg)
+	if *noAttr {
+		cfg.Attribution.AWS.Enabled = false
+	}
+	attributors, err := app.Attributors(ctx, cfg)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
-	}
-	if *noAttr {
-		attributor = nil
 	}
 
 	cache := filepath.Join(os.TempDir(), "staterift-plugin-cache")
@@ -186,7 +195,7 @@ func check(ctx context.Context, args []string, out io.Writer) int {
 		rep := report{Stack: s.Name, Status: res.Status, Error: res.Error, Findings: []store.Finding{}}
 		for _, f := range res.Findings {
 			sf := store.Finding{Finding: f}
-			if attributor != nil && f.Kind == drift.Modified {
+			if attributor := attributors[s.Name]; attributor != nil {
 				a, err := attributor.Attribute(ctx, f, since)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "attribution %s: %v\n", f.Address, err)
@@ -220,8 +229,6 @@ func write(out io.Writer, format string, reports []report) error {
 		writeMarkdown(out, reports)
 	case "text":
 		writeText(out, reports)
-	default:
-		return errors.New("unknown format " + format)
 	}
 	return nil
 }
