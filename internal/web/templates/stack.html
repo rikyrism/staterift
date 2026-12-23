@@ -1,0 +1,34 @@
+{{define "head"}}{{if .Stack.Running}}<meta http-equiv="refresh" content="3">{{end}}{{end}}
+{{define "content"}}
+<p class="crumbs"><a href="/">Stacks</a> / {{.Stack.Name}}</p>
+<div class="title-row">
+  <h1>{{.Stack.Name}}</h1>
+  <form method="post" action="/stacks/{{.Stack.Name}}/run"><button {{if .Stack.Running}}disabled{{end}}>{{if .Stack.Running}}Running…{{else}}Run check{{end}}</button></form>
+</div>
+{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
+<dl class="meta">
+  <dt>Source</dt><dd><code>{{.Stack.Source}}</code></dd>
+  <dt>Tool</dt><dd>{{.Stack.Tool}}</dd>
+  <dt>Schedule</dt><dd><code>{{or .Stack.Schedule "manual"}}</code></dd>
+</dl>
+<h2>History</h2>
+{{if .Runs}}
+<table>
+  <thead><tr><th>Run</th><th>Status</th><th>Drifted</th><th>Trigger</th><th>Started</th><th>Duration</th></tr></thead>
+  <tbody>
+  {{range .Runs}}
+  <tr>
+    <td><a href="/runs/{{.ID}}">#{{.ID}}</a></td>
+    <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+    <td>{{.Findings}}</td>
+    <td>{{.Trigger}}</td>
+    <td title="{{fmtTime .StartedAt}}">{{ago .StartedAt}}</td>
+    <td>{{if .FinishedAt}}{{duration .StartedAt .FinishedAt}}{{else}}-{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p class="muted">No checks yet.</p>
+{{end}}
+{{end}}

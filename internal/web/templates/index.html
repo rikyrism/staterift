@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1>Stacks</h1>
+<table>
+  <thead><tr><th>Stack</th><th>Status</th><th>Drifted</th><th>Last check</th><th>Tool</th><th>Schedule</th><th></th></tr></thead>
+  <tbody>
+  {{range .Stacks}}
+  <tr>
+    <td><a href="/stacks/{{.Name}}">{{.Name}}</a><div class="muted small">{{.Source}}</div></td>
+    <td>{{if .Running}}<span class="badge running">running</span>{{else if .LastRun}}<span class="badge {{.LastRun.Status}}">{{.LastRun.Status}}</span>{{else}}<span class="badge">never checked</span>{{end}}</td>
+    <td>{{if .LastRun}}{{.LastRun.Findings}}{{else}}-{{end}}</td>
+    <td>{{if .LastRun}}<a href="/runs/{{.LastRun.ID}}" title="{{fmtTime .LastRun.StartedAt}}">{{ago .LastRun.StartedAt}}</a>{{else}}-{{end}}</td>
+    <td>{{.Tool}}</td>
+    <td><code>{{or .Schedule "manual"}}</code></td>
+    <td><form method="post" action="/stacks/{{.Name}}/run"><button {{if .Running}}disabled{{end}}>Run check</button></form></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

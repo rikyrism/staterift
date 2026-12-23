@@ -1,0 +1,37 @@
+{{define "head"}}{{if eq .Run.Status "running"}}<meta http-equiv="refresh" content="3">{{end}}{{end}}
+{{define "content"}}
+<p class="crumbs"><a href="/">Stacks</a> / <a href="/stacks/{{.Run.Stack}}">{{.Run.Stack}}</a> / run #{{.Run.ID}}</p>
+<div class="title-row">
+  <h1>Run #{{.Run.ID}}</h1>
+  <span class="badge {{.Run.Status}}">{{.Run.Status}}</span>
+</div>
+<dl class="meta">
+  <dt>Started</dt><dd>{{fmtTime .Run.StartedAt}}</dd>
+  <dt>Trigger</dt><dd>{{.Run.Trigger}}</dd>
+  <dt>Drifted resources</dt><dd>{{.Run.Findings}}</dd>
+</dl>
+{{if .Run.Error}}<pre class="error">{{.Run.Error}}</pre>{{end}}
+{{if eq .Run.Status "clean"}}<p class="ok">No drift. Live infrastructure matches the state.</p>{{end}}
+{{range .Findings}}
+<section class="finding">
+  <div class="finding-head">
+    <code class="address">{{.Address}}</code>
+    <span class="badge {{.Kind}}">{{.Kind}}</span>
+  </div>
+  {{with .Attribution}}
+  <p class="who">Changed by <strong>{{.Actor}}</strong> via <span class="badge origin">{{.Origin}}</span> · <code>{{.Event}}</code> · {{fmtTime .Time}}{{if .SourceIP}} · from {{.SourceIP}}{{end}}</p>
+  {{else}}
+  {{if eq .Kind "modified"}}<p class="who muted">No matching audit event found.</p>{{end}}
+  {{end}}
+  {{if eq .Kind "deleted"}}<p class="muted">Resource is in the state but no longer exists.</p>{{end}}
+  {{if .Changes}}
+  <table class="diff">
+    <thead><tr><th>Attribute</th><th>In state</th><th>Live</th></tr></thead>
+    <tbody>
+    {{range .Changes}}<tr><td><code>{{.Path}}</code></td><td class="before">{{.Before}}</td><td class="after">{{.After}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+</section>
+{{end}}
+{{end}}
