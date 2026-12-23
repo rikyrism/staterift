@@ -1,0 +1,267 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.13.9",
+  "resource_drift": [
+    {
+      "address": "aws_s3_bucket.logs",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "logs",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "acceleration_status": "",
+          "acl": null,
+          "arn": "arn:aws:s3:::demo-logs",
+          "bucket": "demo-logs",
+          "bucket_domain_name": "demo-logs.s3.amazonaws.com",
+          "bucket_namespace": "global",
+          "bucket_prefix": "",
+          "bucket_region": "us-east-1",
+          "bucket_regional_domain_name": "demo-logs.s3.us-east-1.amazonaws.com",
+          "cors_rule": [],
+          "force_destroy": false,
+          "grant": [
+            {
+              "id": "75aa57f09aa0c8caeab4f8c24e99d10f8e7faeebf76c078efc7c6caea54ba06a",
+              "permissions": [
+                "FULL_CONTROL"
+              ],
+              "type": "CanonicalUser",
+              "uri": ""
+            }
+          ],
+          "hosted_zone_id": "Z3AQBSTGFYJSTF",
+          "id": "demo-logs",
+          "lifecycle_rule": [],
+          "logging": [],
+          "object_lock_configuration": [],
+          "object_lock_enabled": false,
+          "policy": "",
+          "region": "us-east-1",
+          "replication_configuration": [],
+          "request_payer": "",
+          "server_side_encryption_configuration": [],
+          "tags": {},
+          "tags_all": {},
+          "timeouts": null,
+          "versioning": [
+            {
+              "enabled": false,
+              "mfa_delete": false
+            }
+          ],
+          "website": [],
+          "website_domain": null,
+          "website_endpoint": null
+        },
+        "after": {
+          "acceleration_status": "",
+          "acl": null,
+          "arn": "arn:aws:s3:::demo-logs",
+          "bucket": "demo-logs",
+          "bucket_domain_name": "demo-logs.s3.amazonaws.com",
+          "bucket_namespace": "global",
+          "bucket_prefix": "",
+          "bucket_region": "us-east-1",
+          "bucket_regional_domain_name": "demo-logs.s3.us-east-1.amazonaws.com",
+          "cors_rule": [],
+          "force_destroy": false,
+          "grant": [
+            {
+              "id": "75aa57f09aa0c8caeab4f8c24e99d10f8e7faeebf76c078efc7c6caea54ba06a",
+              "permissions": [
+                "FULL_CONTROL"
+              ],
+              "type": "CanonicalUser",
+              "uri": ""
+            }
+          ],
+          "hosted_zone_id": "Z3AQBSTGFYJSTF",
+          "id": "demo-logs",
+          "lifecycle_rule": [],
+          "logging": [],
+          "object_lock_configuration": [],
+          "object_lock_enabled": false,
+          "policy": "",
+          "region": "us-east-1",
+          "replication_configuration": [],
+          "request_payer": "",
+          "server_side_encryption_configuration": [],
+          "tags": {
+            "owner": "bob",
+            "team": "hacked"
+          },
+          "tags_all": {
+            "owner": "bob",
+            "team": "hacked"
+          },
+          "timeouts": null,
+          "versioning": [
+            {
+              "enabled": false,
+              "mfa_delete": false
+            }
+          ],
+          "website": [],
+          "website_domain": null,
+          "website_endpoint": null
+        },
+        "after_unknown": {},
+        "before_sensitive": {
+          "cors_rule": [],
+          "grant": [
+            {
+              "permissions": [
+                false
+              ]
+            }
+          ],
+          "lifecycle_rule": [],
+          "logging": [],
+          "object_lock_configuration": [],
+          "replication_configuration": [],
+          "server_side_encryption_configuration": [],
+          "tags": {},
+          "tags_all": {},
+          "versioning": [
+            {}
+          ],
+          "website": []
+        },
+        "after_sensitive": {
+          "cors_rule": [],
+          "grant": [
+            {
+              "permissions": [
+                false
+              ]
+            }
+          ],
+          "lifecycle_rule": [],
+          "logging": [],
+          "object_lock_configuration": [],
+          "replication_configuration": [],
+          "server_side_encryption_configuration": [],
+          "tags": {},
+          "tags_all": {},
+          "versioning": [
+            {}
+          ],
+          "website": []
+        },
+        "before_identity": {
+          "account_id": "",
+          "bucket": "demo-logs",
+          "region": "us-east-1"
+        },
+        "after_identity": {
+          "account_id": "",
+          "bucket": "demo-logs",
+          "region": "us-east-1"
+        }
+      }
+    },
+    {
+      "address": "aws_security_group.web",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "arn": "arn:aws:ec2:us-east-1:123456789012:security-group/sg-3dba3a383aaf7f1d9",
+          "description": "Managed by Terraform",
+          "egress": [],
+          "id": "sg-3dba3a383aaf7f1d9",
+          "ingress": [],
+          "name": "web",
+          "name_prefix": "",
+          "owner_id": "123456789012",
+          "region": "us-east-1",
+          "revoke_rules_on_delete": false,
+          "tags": {
+            "team": "platform"
+          },
+          "tags_all": {
+            "team": "platform"
+          },
+          "timeouts": null,
+          "vpc_id": "vpc-e0fa004633da805bc"
+        },
+        "after": {
+          "arn": "arn:aws:ec2:us-east-1:123456789012:security-group/sg-3dba3a383aaf7f1d9",
+          "description": "Managed by Terraform",
+          "egress": [],
+          "id": "sg-3dba3a383aaf7f1d9",
+          "ingress": [
+            {
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ],
+              "description": "",
+              "from_port": 22,
+              "ipv6_cidr_blocks": [],
+              "prefix_list_ids": [],
+              "protocol": "tcp",
+              "security_groups": [],
+              "self": false,
+              "to_port": 22
+            }
+          ],
+          "name": "web",
+          "name_prefix": "",
+          "owner_id": "123456789012",
+          "region": "us-east-1",
+          "revoke_rules_on_delete": false,
+          "tags": {
+            "team": "platform"
+          },
+          "tags_all": {
+            "team": "platform"
+          },
+          "timeouts": null,
+          "vpc_id": "vpc-e0fa004633da805bc"
+        },
+        "after_unknown": {},
+        "before_sensitive": {
+          "egress": [],
+          "ingress": [],
+          "tags": {},
+          "tags_all": {}
+        },
+        "after_sensitive": {
+          "egress": [],
+          "ingress": [
+            {
+              "cidr_blocks": [
+                false
+              ],
+              "ipv6_cidr_blocks": [],
+              "prefix_list_ids": [],
+              "security_groups": []
+            }
+          ],
+          "tags": {},
+          "tags_all": {}
+        },
+        "before_identity": {
+          "account_id": "",
+          "id": "sg-3dba3a383aaf7f1d9",
+          "region": "us-east-1"
+        },
+        "after_identity": {
+          "account_id": "",
+          "id": "sg-3dba3a383aaf7f1d9",
+          "region": "us-east-1"
+        }
+      }
+    }
+  ]
+}
