@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +21,7 @@ const (
 	StatusError   = "error"
 
 	tailBytes = 4096
+	killDelay = 10 * time.Second
 )
 
 type Result struct {
@@ -37,6 +37,13 @@ type Runner struct {
 }
 
 func (r *Runner) Check(ctx context.Context, s config.Stack) Result {
+	env := r.env(s)
+	res := r.check(ctx, s, env)
+	res.Error = redact(res.Error, env)
+	return res
+}
+
+func (r *Runner) check(ctx context.Context, s config.Stack, env []string) Result {
 	timeout := r.Timeout
 	if timeout == 0 {
 		timeout = 30 * time.Minute
@@ -54,7 +61,11 @@ func (r *Runner) Check(ctx context.Context, s config.Stack) Result {
 	if err != nil {
 		return failed(err.Error())
 	}
-	env := append(r.env(s), "TF_DATA_DIR="+filepath.Join(tmp, "tfdata"), "TG_DOWNLOAD_DIR="+filepath.Join(tmp, "tgcache"))
+	if s.Tool == "terragrunt" {
+		env = append(env, "TG_DOWNLOAD_DIR="+filepath.Join(tmp, "tgcache"))
+	} else {
+		env = append(env, "TF_DATA_DIR="+filepath.Join(tmp, "tfdata"))
+	}
 	planFile := filepath.Join(tmp, "drift.tfplan")
 
 	initArgs := []string{"init", "-input=false", "-no-color"}
@@ -98,8 +109,8 @@ func (r *Runner) source(ctx context.Context, s config.Stack, tmp string) (string
 	}
 	g := s.Source.Git
 	repo := filepath.Join(tmp, "src")
-	if _, err := run(ctx, tmp, os.Environ(), "git", "clone", "--quiet", "--depth", "1", "--branch", g.Ref, g.URL, repo); err != nil {
-		return "", errors.New("git clone: " + redact(err.Error(), g.URL))
+	if _, err := run(ctx, tmp, append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), "git", "clone", "--quiet", "--depth", "1", "--branch", g.Ref, g.URL, repo); err != nil {
+		return "", fmt.Errorf("git clone: %w", err)
 	}
 	dir := filepath.Join(repo, filepath.Clean("/"+g.Path))
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
@@ -135,7 +146,12 @@ func run(ctx context.Context, dir string, env []string, name string, args ...str
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	isolate(cmd)
+	cmd.WaitDelay = killDelay
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		killGroup(cmd)
+	}
 	if err == nil {
 		return stdout.Bytes(), nil
 	}
@@ -155,20 +171,6 @@ func tail(s string) string {
 		s = "..." + s[len(s)-tailBytes:]
 	}
 	return s
-}
-
-func redact(msg, rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.User == nil {
-		return msg
-	}
-	if p, ok := u.User.Password(); ok && p != "" {
-		msg = strings.ReplaceAll(msg, p, "***")
-	}
-	if n := u.User.Username(); n != "" {
-		msg = strings.ReplaceAll(msg, n+"@", "***@")
-	}
-	return msg
 }
 
 func failed(msg string) Result {

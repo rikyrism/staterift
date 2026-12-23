@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rikyrism/staterift/internal/config"
 	"github.com/rikyrism/staterift/internal/drift"
@@ -163,5 +164,76 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func TestTimeoutKillsChildren(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nsleep 60 &\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "tofu"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	r := &Runner{Timeout: 200 * time.Millisecond}
+	start := time.Now()
+	res := r.Check(context.Background(), config.Stack{Name: "hang", Tool: "tofu", Source: config.Source{Local: t.TempDir()}})
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("check took %s", took)
+	}
+	if res.Status != StatusError || !strings.Contains(res.Error, "deadline") {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestErrorsAreRedacted(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho \"var.pw is $TF_VAR_pw, source git::https://oauth2:TOKEN123@example.com/x.git\" >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "tofu"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	res := (&Runner{}).Check(context.Background(), config.Stack{Name: "x", Tool: "tofu", Source: config.Source{Local: t.TempDir()}, Env: map[string]string{"TF_VAR_pw": "SECRETPW"}})
+	if res.Status != StatusError || strings.Contains(res.Error, "SECRETPW") || strings.Contains(res.Error, "TOKEN123") || !strings.Contains(res.Error, "example.com") {
+		t.Fatalf("error = %q", res.Error)
+	}
+}
+
+func TestTerragruntDependency(t *testing.T) {
+	if _, err := exec.LookPath("terragrunt"); err != nil {
+		t.Skip("terragrunt not installed")
+	}
+	needTofu(t)
+	root := t.TempDir()
+	write := func(name, body string) {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote := func(name string) string {
+		return `remote_state {
+  backend  = "local"
+  config   = { path = "` + filepath.Join(root, name+".tfstate") + `" }
+  generate = { path = "backend.tf", if_exists = "overwrite" }
+}
+`
+	}
+	write("a/terragrunt.hcl", remote("a"))
+	write("a/main.tf", "resource \"terraform_data\" \"a\" {\n  input = \"x\"\n}\noutput \"v\" {\n  value = \"x\"\n}\n")
+	write("b/terragrunt.hcl", remote("b")+"dependency \"a\" {\n  config_path = \"../a\"\n}\ninputs = { v = dependency.a.outputs.v }\n")
+	write("b/main.tf", "variable \"v\" {}\nresource \"terraform_data\" \"b\" {\n  input = var.v\n}\n")
+	for _, m := range []string{"a", "b"} {
+		cmd := exec.Command("terragrunt", "apply", "-auto-approve", "--non-interactive")
+		cmd.Dir = filepath.Join(root, m)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("apply %s: %v\n%s", m, err, out)
+		}
+	}
+	res := (&Runner{}).Check(context.Background(), config.Stack{Name: "b", Tool: "terragrunt", Source: config.Source{Local: filepath.Join(root, "b")}})
+	if res.Status != StatusClean {
+		t.Fatalf("result = %+v", res)
 	}
 }
