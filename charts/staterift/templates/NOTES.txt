@@ -1,0 +1,9 @@
+staterift is running.
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "staterift.fullname" . }} 8080:{{ .Values.service.port }}
+
+Then open http://localhost:8080.
+{{- if not .Values.config.stacks }}
+
+No stacks are configured yet. Set `config.stacks` in your values.
+{{- end }}

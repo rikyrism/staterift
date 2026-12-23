@@ -1,0 +1,15 @@
+apiVersion: v2
+name: staterift
+description: Self-hosted drift detection for Terraform and OpenTofu
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+icon: https://raw.githubusercontent.com/rikyrism/staterift/main/docs/assets/logo.svg
+home: https://github.com/rikyrism/staterift
+sources:
+  - https://github.com/rikyrism/staterift
+keywords:
+  - terraform
+  - opentofu
+  - drift-detection
+  - infrastructure-as-code

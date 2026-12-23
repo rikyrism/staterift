@@ -1,0 +1,106 @@
+image:
+  repository: ghcr.io/rikyrism/staterift
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Contents of staterift.yaml. See https://github.com/rikyrism/staterift/blob/main/docs/configuration.md
+config:
+  stacks: []
+  attribution:
+    aws:
+      enabled: false
+  server:
+    maxConcurrent: 2
+
+# Use an existing ConfigMap with a staterift.yaml key instead of `config`.
+existingConfigMap: ""
+
+# Extra environment, e.g. secrets referenced in the config as ${VAR}.
+env: []
+envFrom: []
+
+serviceAccount:
+  create: true
+  name: ""
+  # e.g. eks.amazonaws.com/role-arn for IRSA, iam.gke.io/gcp-service-account for Workload Identity
+  annotations: {}
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  size: 2Gi
+
+tmp:
+  sizeLimit: 4Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: staterift.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+prometheusRule:
+  enabled: false
+  labels: {}
+  staleAfterSeconds: 86400
+
+grafanaDashboard:
+  enabled: false
+  labels:
+    grafana_dashboard: "1"
+
+networkPolicy:
+  enabled: false
+  # Peers allowed to reach the UI, API and metrics.
+  ingressFrom:
+    - namespaceSelector: {}
+
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
