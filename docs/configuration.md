@@ -1,6 +1,6 @@
 # Configuration
 
-staterift reads one YAML file, `/etc/staterift/staterift.yaml` by default. Override with `--config` or `STATERIFT_CONFIG`. `${VAR}` references are replaced with environment variables, so secrets stay out of the file.
+staterift reads one YAML file, `/etc/staterift/staterift.yaml` by default. Override with `--config` or `STATERIFT_CONFIG`. `${VAR}` references are replaced with environment variables, so secrets stay out of the file. An unset variable is an error. Only the `${VAR}` form is replaced.
 
 ```yaml
 stacks:
@@ -44,9 +44,15 @@ server:
 ## Sources
 
 - **git**: shallow clone of `ref` on every check. Private repositories work with a token in the URL or with SSH (`git@...`) and a mounted key plus `GIT_SSH_COMMAND`. Credentials are removed from error messages and the UI.
-- **local**: a directory already on disk. It can be read-only: staterift keeps `.terraform` in a temporary directory and never rewrites `.terraform.lock.hcl`.
+- **local**: a directory already on disk. Commit `.terraform.lock.hcl`: with a lock file the directory can be read-only and is not modified. Without one, `init` creates it there. Terragrunt may also write generated files.
 
 The stack must use a remote backend (S3, GCS, azurerm, HTTP, ...) or a state file reachable from the source directory.
+
+## Attribution
+
+CloudTrail is queried per stack. The region is `AWS_REGION` from the stack `env`, then `attribution.aws.region`, then the environment. IAM, CloudFront and Route 53 are looked up in `us-east-1`. Credentials follow `AWS_PROFILE` or the static `AWS_*` keys in the stack `env`; otherwise the process credentials are used.
+
+A provider that assumes a role into another account in its own `provider` block is not followed: give that stack an `AWS_PROFILE` for the target account, or its changes stay unattributed.
 
 ## Webhook payload
 
@@ -74,4 +80,4 @@ The stack must use a remote backend (S3, GCS, azurerm, HTTP, ...) or a state fil
 }
 ```
 
-`kind` is `drift_detected`, `drift_changed` or `drift_resolved`. A stack that stays drifted with the same resources does not send again.
+`kind` is `drift_detected`, `drift_changed` or `drift_resolved`. A stack that stays drifted with the same changes does not send again. A failed notification is retried on the next check.

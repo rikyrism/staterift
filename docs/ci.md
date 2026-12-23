@@ -41,7 +41,7 @@ jobs:
         run: gh issue create --title "Drift detected $(date -u +%F)" --body-file drift.md
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: steps.check.outputs.code == '1'
+      - if: steps.check.outputs.code != '0' && steps.check.outputs.code != '2'
         run: exit 1
 ```
 

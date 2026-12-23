@@ -25,4 +25,5 @@ curl localhost:8080/api/v1/runs/7 | jq '.findings[] | {address, who: .attributio
 | `staterift_checks_total` | stack, status | checks by result: clean, drifted, error |
 | `staterift_check_duration_seconds` | stack | check duration histogram |
 | `staterift_last_check_timestamp_seconds` | stack | time of the last finished check |
+| `staterift_last_check_failed` | stack | 1 if the most recent check failed |
 | `staterift_notify_failures_total` | | notifications that could not be sent |

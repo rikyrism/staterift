@@ -2,7 +2,7 @@
 
 ## Problem
 
-Infrastructure managed by Terraform or OpenTofu drifts when people change it outside the pipeline (console clicks, CLI hotfixes, scripts). Paid platforms (Spacelift, env0, HCP Terraform, Firefly) detect drift, tell you who caused it and help fix it. Open-source options are single-purpose CLIs with no history, no UI and AWS-only attribution.
+Infrastructure managed by Terraform or OpenTofu drifts when people change it outside the pipeline (console clicks, CLI hotfixes, scripts). Commercial platforms detect it in paid plans. Most open-source options are single-purpose CLIs without history or a UI.
 
 staterift is a self-hosted drift detection service: install it with Helm, point it at your stacks, and it tells you what drifted, who changed it and when.
 
@@ -57,7 +57,7 @@ Exit code 0 means clean, 2 means drift, anything else is an error stored with th
 
 ## Attribution (AWS)
 
-For each `aws_*` finding, candidate identifiers are taken from the resource values: `id`, `arn`, `bucket`, `name`. CloudTrail `LookupEvents` is called with `ResourceName` for each candidate over the window `[last clean run, now]`, capped by `lookback` (default 7 days, CloudTrail holds 90). Events are filtered to write events, and events whose user agent shows Terraform or OpenTofu are skipped since those are the pipeline itself. The newest remaining event wins.
+For each `aws_*` finding, `LookupEvents` is called with `ResourceName` set to its `id`, `bucket` and `arn`, then `name` as a fallback, over the window `[last clean run, now]` capped by `lookback` (default 7 days, CloudTrail holds 90). Events are skipped when they are read-only, failed, made by Terraform or OpenTofu, or come from a different AWS service than the resource type. The newest remaining event wins. If nothing matches but the previous run attributed the same change, that attribution is kept.
 
 Origin is derived from the user agent: console, aws-cli, sdk, or api. Calls are rate limited to stay under the LookupEvents quota (2 per second per account and region).
 
@@ -72,7 +72,7 @@ Stacks live in config, not the database.
 
 ## Notifications
 
-Sent when the set of drifted addresses of a stack changes: new drift, drift changed, or resolved. A stack that stays drifted with the same resources is quiet.
+Sent when the drift of a stack changes: new drift, different changes, or resolved. The last notified fingerprint is stored after a successful send, so failures are retried on the next check.
 
 ## Configuration
 
