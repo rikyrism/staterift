@@ -1,0 +1,80 @@
+name: staterift-demo
+
+x-aws: &aws
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_REGION: us-east-1
+  AWS_ENDPOINT_URL: http://moto:5000
+
+services:
+  moto:
+    image: motoserver/moto:5.2.7
+    ports:
+      - "5055:5000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/moto-api/')"]
+      interval: 2s
+      retries: 30
+
+  fakes:
+    image: staterift-fakes:dev
+    build:
+      context: .
+      target: fakes
+    ports:
+      - "4566:4566"
+
+  state-bucket:
+    image: curlimages/curl:8.17.0
+    depends_on:
+      moto:
+        condition: service_healthy
+    command: ["-fsS", "-X", "PUT", "http://moto:5000/tfstate"]
+
+  bootstrap:
+    image: staterift:dev
+    build: .
+    depends_on:
+      state-bucket:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        rm -rf /data/stacks/demo && mkdir -p /data/stacks && cp -r /src/demo /data/stacks/demo
+        cd /data/stacks/demo
+        tofu init -input=false -no-color >/dev/null
+        tofu apply -auto-approve -input=false -no-color | tail -1
+    environment:
+      <<: *aws
+      TF_DATA_DIR: /tmp/tfdata
+      TF_PLUGIN_CACHE_DIR: /data/plugin-cache
+    volumes:
+      - ./demo/stack:/src/demo:ro
+      - data:/data
+      - ${PLUGIN_CACHE:-plugins}:/data/plugin-cache
+
+  staterift:
+    image: staterift:dev
+    build: .
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      fakes:
+        condition: service_started
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./demo/config/staterift.yaml:/etc/staterift/staterift.yaml:ro
+      - data:/data
+      - ${PLUGIN_CACHE:-plugins}:/data/plugin-cache
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  data:
+  plugins:
