@@ -14,6 +14,7 @@ import (
 type recorded struct {
 	Resource  string `json:"resource"`
 	EventName string `json:"event_name"`
+	Source    string `json:"event_source"`
 	Actor     string `json:"actor"`
 	UserAgent string `json:"user_agent"`
 	SourceIP  string `json:"source_ip"`
@@ -94,6 +95,7 @@ func (s *state) lookupEvents(w http.ResponseWriter, r *http.Request) {
 		})
 		out = append(out, map[string]any{
 			"EventName":       e.EventName,
+			"EventSource":     e.Source,
 			"EventTime":       float64(e.Time.UnixMilli()) / 1000,
 			"CloudTrailEvent": string(raw),
 		})

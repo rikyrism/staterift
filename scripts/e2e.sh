@@ -71,8 +71,8 @@ sg=$(ec2 "Action=DescribeSecurityGroups&Filter.1.Name=group-name&Filter.1.Value.
 [[ -n "$sg" ]] || fail "security group not found"
 tag_bucket "<Tag><Key>owner</Key><Value>bob</Value></Tag>"
 ssh_rule AuthorizeSecurityGroupIngress
-record '{"resource":"demo-logs","event_name":"PutBucketTagging","actor":"arn:aws:sts::123456789012:assumed-role/admin/alice","user_agent":"console.amazonaws.com","source_ip":"203.0.113.10"}'
-record "{\"resource\":\"$sg\",\"event_name\":\"AuthorizeSecurityGroupIngress\",\"actor\":\"arn:aws:iam::123456789012:user/bob\",\"user_agent\":\"aws-cli/2.31.0 Python/3.13\",\"source_ip\":\"198.51.100.7\"}"
+record '{"resource":"demo-logs","event_source":"s3.amazonaws.com","event_name":"PutBucketTagging","actor":"arn:aws:sts::123456789012:assumed-role/admin/alice","user_agent":"console.amazonaws.com","source_ip":"203.0.113.10"}'
+record "{\"resource\":\"$sg\",\"event_source\":\"ec2.amazonaws.com\",\"event_name\":\"AuthorizeSecurityGroupIngress\",\"actor\":\"arn:aws:iam::123456789012:user/bob\",\"user_agent\":\"aws-cli/2.31.0 Python/3.13\",\"source_ip\":\"198.51.100.7\"}"
 
 step "drift is detected and attributed"
 id=$(check)
