@@ -13,7 +13,7 @@ spec:
     - name: staterift
       rules:
         - alert: StackDrifted
-          expr: staterift_stack_drifted == 1
+          expr: staterift_stack_findings > 0
           for: 5m
           labels:
             severity: warning
@@ -21,7 +21,7 @@ spec:
             summary: "Stack {{`{{ $labels.stack }}`}} has drifted"
             description: "{{`{{ $value }}`}} resources differ from the state. Check the staterift UI for who changed them."
         - alert: StackCheckFailing
-          expr: increase(staterift_checks_total{status="error"}[1h]) > 0 and on (stack) increase(staterift_checks_total{status!="error"}[1h]) == 0
+          expr: staterift_last_check_failed == 1
           for: 15m
           labels:
             severity: warning

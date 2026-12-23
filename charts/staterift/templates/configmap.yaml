@@ -1,4 +1,11 @@
 {{- if not .Values.existingConfigMap }}
+{{- $server := .Values.config.server | default dict }}
+{{- if and $server.addr (ne $server.addr ":8080") }}
+{{- fail "config.server.addr is fixed to :8080 in the chart; change service.port instead" }}
+{{- end }}
+{{- if and $server.dataDir (ne $server.dataDir "/data") }}
+{{- fail "config.server.dataDir is fixed to /data in the chart" }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

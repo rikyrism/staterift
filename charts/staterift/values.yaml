@@ -35,6 +35,12 @@ persistence:
   storageClass: ""
   size: 2Gi
 
+# Provider downloads. Use a persistentVolumeClaim to keep them across restarts.
+pluginCache:
+  volume:
+    emptyDir:
+      sizeLimit: 10Gi
+
 tmp:
   sizeLimit: 4Gi
 
@@ -43,7 +49,7 @@ resources:
     cpu: 100m
     memory: 256Mi
   limits:
-    memory: 1Gi
+    memory: 2Gi
 
 podAnnotations: {}
 podLabels: {}
@@ -94,7 +100,7 @@ grafanaDashboard:
 
 networkPolicy:
   enabled: false
-  # Peers allowed to reach the UI, API and metrics.
+  # Peers allowed to reach the UI, API and metrics. The default allows every namespace; [] denies all.
   ingressFrom:
     - namespaceSelector: {}
 

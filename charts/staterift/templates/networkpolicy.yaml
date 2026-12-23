@@ -10,10 +10,14 @@ spec:
     matchLabels:
       {{- include "staterift.selectorLabels" . | nindent 6 }}
   policyTypes: ["Ingress"]
+  {{- if .Values.networkPolicy.ingressFrom }}
   ingress:
     - from:
         {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
       ports:
         - port: 8080
           protocol: TCP
+  {{- else }}
+  ingress: []
+  {{- end }}
 {{- end }}

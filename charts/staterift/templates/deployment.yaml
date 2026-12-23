@@ -70,6 +70,8 @@ spec:
               readOnly: true
             - name: data
               mountPath: /data
+            - name: plugin-cache
+              mountPath: /data/plugin-cache
             - name: tmp
               mountPath: /tmp
             {{- with .Values.extraVolumeMounts }}
@@ -86,6 +88,8 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        - name: plugin-cache
+          {{- toYaml .Values.pluginCache.volume | nindent 10 }}
         - name: tmp
           emptyDir:
             sizeLimit: {{ .Values.tmp.sizeLimit }}

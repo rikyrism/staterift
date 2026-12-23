@@ -30,6 +30,7 @@ ENTRYPOINT ["fakes"]
 
 FROM alpine:3.25
 RUN apk add --no-cache ca-certificates git openssh-client \
+ && adduser -D -H -u 65532 -h /tmp staterift \
  && mkdir -p /data/plugin-cache /etc/staterift && chown -R 65532:65532 /data
 COPY --from=tools /usr/local/bin/tofu /usr/local/bin/terragrunt /usr/local/bin/
 COPY --from=build /out/staterift /usr/local/bin/staterift

@@ -5,7 +5,9 @@ metadata:
   name: {{ include "staterift.fullname" . }}-dashboard
   labels:
     {{- include "staterift.labels" . | nindent 4 }}
-    {{- toYaml .Values.grafanaDashboard.labels | nindent 4 }}
+    {{- with .Values.grafanaDashboard.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 data:
   staterift.json: |
     {{- .Files.Get "dashboards/staterift.json" | nindent 4 }}
