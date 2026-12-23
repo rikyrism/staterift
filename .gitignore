@@ -1,0 +1,6 @@
+/staterift
+/dist/
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfplan
